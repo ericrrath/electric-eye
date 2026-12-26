@@ -1,4 +1,4 @@
-FROM golang:1.16 AS build
+FROM golang:1.27 AS build
 
 WORKDIR /root/go/src/github.com/ericrrath/electric-eye
 

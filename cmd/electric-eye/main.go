@@ -21,7 +21,9 @@ package main
 
 import (
 	"flag"
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/ericrrath/electric-eye/internal/fetch"
@@ -29,7 +31,6 @@ import (
 	"github.com/ericrrath/electric-eye/internal/publish"
 	"github.com/ericrrath/electric-eye/internal/util"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"k8s.io/klog/v2"
 )
 
 func main() {
@@ -42,14 +43,17 @@ func main() {
 	uptimeRobotAPIKey := flag.String("uptimeRobotAPIKey", "", "UptimeRobot API key")
 	fetchPeriod := flag.Duration("fetchPeriod", 10*time.Minute, "duration between fetches, default '10m'")
 
-	klog.InitFlags(nil)
+	var logLevel slog.Level
+	flag.TextVar(&logLevel, "logLevel", slog.LevelInfo, "log level (debug, info, warn, error), default 'info'")
 	flag.Parse()
+
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel})))
 
 	// Ensure the limit on open file descriptors for this process is twice the number of pollers.  I'll probably need
 	// to adjust this further as I get a better understanding of how many network connections are used.
 	limit := uint64(2 * *numPollers)
 	if err := util.EnsureFileDescriptorLimit(limit); err != nil {
-		klog.Errorf("error setting process file descriptor limit to %d: %v", limit, err)
+		slog.Error("error setting process file descriptor limit", "limit", limit, "err", err)
 	}
 
 	monitorsByUrl := make(map[string]*util.Monitor)
@@ -57,9 +61,10 @@ func main() {
 	if len(*monitorsPath) > 0 {
 		data, err := util.Load(*monitorsPath)
 		if err != nil {
-			klog.Fatalf("error loading monitor URLs from %s: %+v", *monitorsPath, err)
+			slog.Error("error loading monitor URLs", "path", *monitorsPath, "err", err)
+			os.Exit(1)
 		}
-		klog.Infof("loaded %d monitors from %s", len(data.Monitors), *monitorsPath)
+		slog.Info("loaded monitors", "count", len(data.Monitors), "path", *monitorsPath)
 		for i := range data.Monitors {
 			m := data.Monitors[i]
 			monitorsByUrl[m.TargetUrl] = &m
@@ -81,7 +86,8 @@ func main() {
 	http.Handle("/metrics", promhttp.Handler())
 	go func(addr string) {
 		if err := http.ListenAndServe(addr, nil); err != nil {
-			klog.Fatalf("error listening for metrics on %s: %v", addr, err)
+			slog.Error("error listening for metrics", "addr", addr, "err", err)
+			os.Exit(1)
 		}
 	}(*listenAddress)
 
@@ -91,12 +97,12 @@ func main() {
 		go func() {
 			fetchTicker := time.NewTicker(*fetchPeriod)
 			for ; true; <-fetchTicker.C {
-				klog.V(2).Info("starting UptimeRobot fetch")
+				slog.Debug("starting UptimeRobot fetch")
 				count, err := fetch.Fetch(*uptimeRobotAPIKey, found)
 				if err != nil {
-					klog.Errorf("error fetching from UptimeRobot: %+v", err)
+					slog.Error("error fetching from UptimeRobot", "err", err)
 				}
-				klog.V(2).Infof("fetched %d monitors from UptimeRobot", count)
+				slog.Debug("fetched monitors from UptimeRobot", "count", count)
 			}
 		}()
 	}
@@ -116,7 +122,7 @@ func main() {
 		case <-pollTicker:
 			sent, elapsed := sendMonitors(monitorsByUrl, pending)
 			if elapsed.Milliseconds() > pollPeriod.Milliseconds() {
-				klog.Warningf("sending %d monitors to pending channel took %v (longer than pollPeriod %v)", sent, elapsed, pollPeriod)
+				slog.Warn("sending monitors to pending channel took longer than pollPeriod", "count", sent, "elapsed", elapsed, "pollPeriod", *pollPeriod)
 			}
 		case urls := <-found:
 			now := time.Now()
@@ -134,7 +140,7 @@ func main() {
 			}
 			// Put the new monitors in the map with timestamp now
 			for _, url := range urls {
-				klog.V(4).Infof("received url: %s", url)
+				slog.Debug("received url", "url", url)
 				m := util.NewMonitor(url)
 				m.Timestamp = &now
 				monitorsByUrl[m.TargetUrl] = m
@@ -144,7 +150,7 @@ func main() {
 }
 
 func sendMonitors(monitors map[string]*util.Monitor, destination chan *util.Monitor) (int, time.Duration) {
-	klog.V(2).Infof("sending %d monitors to pending queue", len(monitors))
+	slog.Debug("sending monitors to pending queue", "count", len(monitors))
 	start := time.Now()
 	for _, v := range monitors {
 		m := v

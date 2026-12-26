@@ -6,10 +6,10 @@ package fetch
 
 import (
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/go-resty/resty/v2"
-	"k8s.io/klog/v2"
 )
 
 const (
@@ -69,7 +69,7 @@ func Fetch(uptimeRobotAPIKey string, out chan<- []string) (count int, err error)
 			return count, err
 		}
 		responseObj := response.Result().(*GetMonitorsResponse)
-		klog.V(2).Infof("received %d (offset %d) of %d monitors from UptimeRobot", len(responseObj.Monitors), responseObj.Pagination.Offset, responseObj.Pagination.Total)
+		slog.Debug("received monitors from UptimeRobot", "count", len(responseObj.Monitors), "offset", responseObj.Pagination.Offset, "total", responseObj.Pagination.Total)
 		for _, m := range responseObj.Monitors {
 			urls = append(urls, m.URL)
 			count++

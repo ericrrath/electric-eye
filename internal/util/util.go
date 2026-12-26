@@ -4,9 +4,8 @@
 package util
 
 import (
+	"log/slog"
 	"syscall"
-
-	"k8s.io/klog/v2"
 )
 
 func EnsureFileDescriptorLimit(limit uint64) error {
@@ -15,10 +14,10 @@ func EnsureFileDescriptorLimit(limit uint64) error {
 		return err
 	}
 	if rLimit.Cur >= limit {
-		klog.V(4).Infof("file descriptor limits already sufficient; want %d, have: %v", limit, rLimit)
+		slog.Debug("file descriptor limits already sufficient", "want", limit, "have", rLimit)
 		return nil
 	}
-	klog.Infof("file descriptor limits insufficient: want %d, have: %v", limit, rLimit)
+	slog.Info("file descriptor limits insufficient", "want", limit, "have", rLimit)
 	// each poll will require two network accesses: 1) DSN lookup, and 2) HTTP request
 	rLimit.Cur = limit
 	if err := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &rLimit); err != nil {
@@ -27,6 +26,6 @@ func EnsureFileDescriptorLimit(limit uint64) error {
 	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &rLimit); err != nil {
 		return err
 	}
-	klog.Infof("updated file descriptor limits: %v", rLimit)
+	slog.Info("updated file descriptor limits", "limit", rLimit)
 	return nil
 }

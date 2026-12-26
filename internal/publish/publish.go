@@ -7,11 +7,11 @@ package publish
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/ericrrath/electric-eye/internal/util"
 	"github.com/prometheus/client_golang/prometheus"
-	"k8s.io/klog/v2"
 )
 
 type Metrics struct {
@@ -61,7 +61,7 @@ func Publisher(in <-chan *util.Result, env string) {
 			metricsByUrl[r.Target] = m
 		}
 		if err := m.set(r); err != nil {
-			klog.Errorf("error setting metric values for %s: %+v", r.Target, err)
+			slog.Error("error setting metric values", "target", r.Target, "err", err)
 		}
 	}
 }

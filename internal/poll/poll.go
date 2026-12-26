@@ -5,13 +5,13 @@
 package poll
 
 import (
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/ericrrath/electric-eye/internal/util"
 	"github.com/go-resty/resty/v2"
-	"k8s.io/klog/v2"
 )
 
 // Poller listens on the in channel, and for each Monitor received, checks its target URL
@@ -35,7 +35,7 @@ func Poller(id int, in <-chan *util.Monitor, out chan<- *util.Result, timeout ti
 		if mon.Method == http.MethodHead {
 			method = http.MethodHead
 		}
-		klog.V(4).Infof("polling: %s %s", method, mon.TargetUrl)
+		slog.Debug("polling", "method", method, "url", mon.TargetUrl)
 		resp, err := client.R().Execute(method, mon.TargetUrl)
 		if resp != nil {
 			r.ResponseTime = resp.Time()
@@ -43,7 +43,7 @@ func Poller(id int, in <-chan *util.Monitor, out chan<- *util.Result, timeout ti
 			case http.StatusOK:
 				r.Success = true
 			default:
-				klog.V(4).Infof("unsuccessful status code for %s: %d", mon.TargetUrl, resp.StatusCode())
+				slog.Debug("unsuccessful status code", "url", mon.TargetUrl, "statusCode", resp.StatusCode())
 				r.Success = false
 			}
 			// only consider the first non-CA cert when checking how many days of validity remain
@@ -59,13 +59,13 @@ func Poller(id int, in <-chan *util.Monitor, out chan<- *util.Result, timeout ti
 			}
 		}
 		if err != nil {
-			klog.V(3).Infof("error on request to %s: %+v", mon.TargetUrl, err)
+			slog.Debug("error on request", "url", mon.TargetUrl, "err", err)
 			// TODO: find a cleaner way to check for this error
 			if strings.Contains(err.Error(), "too many open files") {
-				klog.Warningf("polling request for %s failed; might need to reduce number of pollers: %v", mon.TargetUrl, err)
+				slog.Warn("polling request failed; might need to reduce number of pollers", "url", mon.TargetUrl, "err", err)
 			}
 		}
-		klog.V(4).Infof("poller %d processed %v", id, r)
+		slog.Debug("poller processed result", "pollerID", id, "result", r)
 		out <- &r
 	}
 }
