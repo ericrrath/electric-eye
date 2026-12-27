@@ -12,17 +12,10 @@ import (
 type Monitor struct {
 	TargetUrl string `json:"targetUrl"`
 	Method    string `json:"method,omitempty"`
-	// TTL logic is enforced on monitors with non-nil timestamps
-	Timestamp *time.Time
 }
 
 type Data struct {
 	Monitors []Monitor `json:"monitors"`
-}
-
-func NewMonitor(url string) *Monitor {
-	mon := Monitor{TargetUrl: url}
-	return &mon
 }
 
 type Result struct {

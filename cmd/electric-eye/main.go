@@ -4,16 +4,13 @@
 // Package main provides the entrypoint for the application, and all the
 // high-level organization.
 //
-// The application performs two essential operations, and one optional
-// operation.  First, it polls a collection of monitors for "up" status,
-// response time, and TLS certificate validity.  Second, it publishes a set of
-// Prometheus metrics describing those polling results (so that a Prometheus
-// instance can scrape those metrics and fire alerts when monitors go down or
-// need new TLS certs).  And optionally, if an UptimeRobot API key is provided,
-// it fetches the set of all monitors to poll from UptimeRobot and adds them to the
-// collection of monitors to poll.
+// The application performs two essential operations.  First, it polls a
+// collection of monitors for "up" status, response time, and TLS certificate
+// validity.  Second, it publishes a set of Prometheus metrics describing those
+// polling results (so that a Prometheus instance can scrape those metrics and
+// fire alerts when monitors go down or need new TLS certs).
 //
-// The three operations are performed by different sets of goroutines, and
+// The two operations are performed by different sets of goroutines, and
 // channels are used to coordinate work by those goroutines.  To make it easier
 // to understand how the channels and goroutines work together, all channels and
 // goroutines are created and "wired together" in this package.
@@ -26,7 +23,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/ericrrath/electric-eye/internal/fetch"
 	"github.com/ericrrath/electric-eye/internal/poll"
 	"github.com/ericrrath/electric-eye/internal/publish"
 	"github.com/ericrrath/electric-eye/internal/util"
@@ -40,8 +36,6 @@ func main() {
 	listenAddress := flag.String("listenAddress", ":8080", "address to listen on for HTTP metrics requests, default ':8080'")
 	numPollers := flag.Int("numPollers", 10, "number of concurrent pollers, default 10")
 	env := flag.String("env", "", "'env' label added to each metric; allows aggregation of metrics from multiple electric-eye instances")
-	uptimeRobotAPIKey := flag.String("uptimeRobotAPIKey", "", "UptimeRobot API key")
-	fetchPeriod := flag.Duration("fetchPeriod", 10*time.Minute, "duration between fetches, default '10m'")
 
 	var logLevel slog.Level
 	flag.TextVar(&logLevel, "logLevel", slog.LevelInfo, "log level (debug, info, warn, error), default 'info'")
@@ -71,7 +65,6 @@ func main() {
 		}
 	}
 
-	found := make(chan []string)
 	pending := make(chan *util.Monitor)
 	complete := make(chan *util.Result)
 
@@ -91,60 +84,17 @@ func main() {
 		}
 	}(*listenAddress)
 
-	// If an UptimeRobot API key was provided, start fetching URLs to monitor
-	// and sending them to the `found` channel
-	if len(*uptimeRobotAPIKey) > 0 {
-		go func() {
-			fetchTicker := time.NewTicker(*fetchPeriod)
-			for ; true; <-fetchTicker.C {
-				slog.Debug("starting UptimeRobot fetch")
-				count, err := fetch.Fetch(*uptimeRobotAPIKey, found)
-				if err != nil {
-					slog.Error("error fetching from UptimeRobot", "err", err)
-				}
-				slog.Debug("fetched monitors from UptimeRobot", "count", count)
-			}
-		}()
-	}
-
-	// Send locally-sourced monitors to the `pending` channel now instead of
-	// waiting for the first tick
+	// Send monitors to the `pending` channel now instead of waiting for the
+	// first tick
 	sendMonitors(monitorsByUrl, pending)
 
-	// Start a ticker; whenever it fires, send all monitor URLs in the map to
-	// the `pending` channel.  Otherwise, whenever the ticker isn't firing,
-	// listen for new monitor URLs on the `found` channel, and add them to the
-	// map.  By having one thread perform both iteration and map mutation, we
-	// avoid concurrency problems.
+	// Whenever the ticker fires, send all monitor URLs in the map to the
+	// `pending` channel.
 	pollTicker := time.Tick(*pollPeriod)
-	for {
-		select {
-		case <-pollTicker:
-			sent, elapsed := sendMonitors(monitorsByUrl, pending)
-			if elapsed.Milliseconds() > pollPeriod.Milliseconds() {
-				slog.Warn("sending monitors to pending channel took longer than pollPeriod", "count", sent, "elapsed", elapsed, "pollPeriod", *pollPeriod)
-			}
-		case urls := <-found:
-			now := time.Now()
-			// Find monitors older than 30m
-			cutoff := now.Add(-30 * time.Minute)
-			var toRemove []string
-			for _, m := range monitorsByUrl {
-				if m.Timestamp != nil && m.Timestamp.Before(cutoff) {
-					toRemove = append(toRemove, m.TargetUrl)
-				}
-			}
-			// Remove them from the map
-			for _, url := range toRemove {
-				delete(monitorsByUrl, url)
-			}
-			// Put the new monitors in the map with timestamp now
-			for _, url := range urls {
-				slog.Debug("received url", "url", url)
-				m := util.NewMonitor(url)
-				m.Timestamp = &now
-				monitorsByUrl[m.TargetUrl] = m
-			}
+	for range pollTicker {
+		sent, elapsed := sendMonitors(monitorsByUrl, pending)
+		if elapsed.Milliseconds() > pollPeriod.Milliseconds() {
+			slog.Warn("sending monitors to pending channel took longer than pollPeriod", "count", sent, "elapsed", elapsed, "pollPeriod", *pollPeriod)
 		}
 	}
 }

@@ -1,7 +1,7 @@
 {
   "monitors": [
     {
-      "targetUrl": "https://extended-validation.badssl.com/",
+      "targetUrl": "https://example.com/",
       "method": "HEAD"
     },
     {
