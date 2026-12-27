@@ -27,6 +27,7 @@ import (
 	"github.com/ericrrath/electric-eye/internal/publish"
 	"github.com/ericrrath/electric-eye/internal/util"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	_ "golang.org/x/crypto/x509roots/fallback"
 )
 
 func main() {

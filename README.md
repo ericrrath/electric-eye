@@ -3,6 +3,22 @@
 `electric-eye` checks the availability of HTTP endpoints, and publishes the
 results as Prometheus metrics.
 
+## CA Certificates
+
+`electric-eye` imports `golang.org/x/crypto/x509roots/fallback` in
+`cmd/electric-eye/main.go` to embed a fallback CA trust store directly into the
+binary. Go uses these roots only when no system trust store is available (such
+as in the `FROM scratch` container image); you can force fallback mode on any
+host by setting `GODEBUG=x509usefallbackroots=1`.
+
+Because `golang.org/x/crypto/x509roots/fallback` is a standalone nested module
+with no semver tags (only pseudo-versions), update the embedded root bundle and
+rebuild periodically with:
+
+```sh
+go get -u golang.org/x/crypto/x509roots/fallback
+```
+
 ## Network Activity
 
 Sample `tshark` capture while running `electric-eye` monitoring

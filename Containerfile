@@ -11,13 +11,10 @@ RUN go build \
     -a \
     -ldflags '-extldflags "-static"' \
     cmd/electric-eye/main.go
-RUN curl -o /tmp/ca-bundle.crt https://ccadb-public.secure.force.com/mozilla/IncludedRootsPEMTxt?TrustBitsInclude=Websites
 
 FROM scratch
 
 COPY --from=build /usr/bin/electric-eye /usr/bin/electric-eye
-COPY --from=build /tmp/ca-bundle.crt /etc/electric-eye/ca-bundle.crt
-ENV SSL_CERT_FILE=/etc/electric-eye/ca-bundle.crt
 
 USER 65534
 

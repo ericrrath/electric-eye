@@ -2,7 +2,10 @@ module github.com/ericrrath/electric-eye
 
 go 1.27
 
-require github.com/prometheus/client_golang v1.25.0
+require (
+	github.com/prometheus/client_golang v1.25.0
+	golang.org/x/crypto/x509roots/fallback v0.0.0-20261222204925-9fdfd382df7f
+)
 
 require (
 	github.com/beorn7/perks v1.0.1 // indirect
