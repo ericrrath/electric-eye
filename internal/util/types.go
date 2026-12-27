@@ -5,7 +5,7 @@ package util
 
 import (
 	"encoding/json"
-	"io/ioutil"
+	"os"
 	"time"
 )
 
@@ -27,12 +27,12 @@ type Result struct {
 }
 
 func Load(dataPath string) (*Data, error) {
-	dataFile, err := ioutil.ReadFile(dataPath)
+	dataFile, err := os.ReadFile(dataPath)
 	if err != nil {
 		return nil, err
 	}
 	data := Data{}
-	if err = json.Unmarshal([]byte(dataFile), &data); err != nil {
+	if err = json.Unmarshal(dataFile, &data); err != nil {
 		return nil, err
 	}
 	return &data, nil
