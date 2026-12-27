@@ -5,11 +5,15 @@
 package fetch
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
 	"time"
-
-	"github.com/go-resty/resty/v2"
 )
 
 const (
@@ -51,24 +55,40 @@ type GetMonitorsResponse struct {
 // So now I'm fetching *all* the URLs to be monitored (w/ as many requests as
 // necessary), and sending them to the `found` channel in one (very) large batch.
 func Fetch(uptimeRobotAPIKey string, out chan<- []string) (count int, err error) {
-	client := resty.New()
-	client.SetTimeout(Timeout)
+	client := &http.Client{Timeout: Timeout}
 
 	var offset int
 	var urls []string
 	for {
-		request := client.R()
-		request.SetHeader("content-type", "application/x-www-form-urlencoded")
-		request.SetHeader("cache-control", "no-cache")
-		body := fmt.Sprintf("api_key=%s&format=json&limit=50&offset=%d", uptimeRobotAPIKey, offset)
-		request.SetBody(body)
-		request.SetResult(&GetMonitorsResponse{})
+		form := url.Values{}
+		form.Set("api_key", uptimeRobotAPIKey)
+		form.Set("format", "json")
+		form.Set("limit", "50")
+		form.Set("offset", strconv.Itoa(offset))
 
-		response, err := request.Post(UptimeRobotAPIURL)
+		req, err := http.NewRequest(http.MethodPost, UptimeRobotAPIURL, strings.NewReader(form.Encode()))
 		if err != nil {
 			return count, err
 		}
-		responseObj := response.Result().(*GetMonitorsResponse)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Cache-Control", "no-cache")
+
+		resp, err := client.Do(req)
+		if err != nil {
+			return count, err
+		}
+		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+			return count, fmt.Errorf("unexpected status code from UptimeRobot: %d", resp.StatusCode)
+		}
+		var responseObj GetMonitorsResponse
+		decodeErr := json.NewDecoder(resp.Body).Decode(&responseObj)
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if decodeErr != nil {
+			return count, decodeErr
+		}
 		slog.Debug("received monitors from UptimeRobot", "count", len(responseObj.Monitors), "offset", responseObj.Pagination.Offset, "total", responseObj.Pagination.Total)
 		for _, m := range responseObj.Monitors {
 			urls = append(urls, m.URL)
