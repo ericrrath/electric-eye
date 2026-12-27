@@ -5,7 +5,6 @@
 package poll
 
 import (
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -45,11 +44,11 @@ func Poller(id int, in <-chan *util.Monitor, out chan<- *util.Result, timeout ti
 		req.Header.Set("User-Agent", "electric-eye")
 		start := time.Now()
 		resp, err := httpClient.Do(req)
+		r.ResponseTime = time.Since(start)
+		// No need to drain resp.Body because DisableKeepAlives prevents connection reuse.
 		if resp != nil && resp.Body != nil {
-			_, _ = io.Copy(io.Discard, resp.Body)
 			resp.Body.Close()
 		}
-		r.ResponseTime = time.Since(start)
 		if resp != nil {
 			switch resp.StatusCode {
 			case http.StatusOK:

@@ -50,11 +50,11 @@ func Publisher(in <-chan *util.Result, env string) {
 			}
 			up := prometheus.NewGauge(prometheus.GaugeOpts{Namespace: "electric_eye", Name: "up", ConstLabels: labels, Help: "1 if the target is up, 0 if not"})
 			prometheus.MustRegister(up)
-			responseTime := prometheus.NewGauge(prometheus.GaugeOpts{Namespace: "electric_eye", Name: "response_time", ConstLabels: labels, Help: "HTTP response time in milliseconds"})
+			responseTime := prometheus.NewGauge(prometheus.GaugeOpts{Namespace: "electric_eye", Name: "response_time", ConstLabels: labels, Help: "HTTP response time in milliseconds (time to response headers, or until request failure)"})
 			prometheus.MustRegister(responseTime)
 			m = &Metrics{Up: up, Time: responseTime}
 			if strings.HasPrefix(r.Target, "https") {
-				certValidDays := prometheus.NewGauge(prometheus.GaugeOpts{Namespace: "electric_eye", Name: "cert_valid_days", ConstLabels: labels})
+				certValidDays := prometheus.NewGauge(prometheus.GaugeOpts{Namespace: "electric_eye", Name: "cert_valid_days", ConstLabels: labels, Help: "Remaining validity of the leaf TLS certificate in whole days"})
 				prometheus.MustRegister(certValidDays)
 				m.CertValid = certValidDays
 			}
