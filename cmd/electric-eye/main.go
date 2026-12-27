@@ -43,6 +43,23 @@ func main() {
 
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel})))
 
+	if len(*monitorsPath) == 0 {
+		slog.Error("monitorsPath is required")
+		os.Exit(1)
+	}
+	if *numPollers < 1 {
+		slog.Error("invalid numPollers; must be >= 1", "numPollers", *numPollers)
+		os.Exit(1)
+	}
+	if *pollPeriod <= 0 {
+		slog.Error("invalid pollPeriod; must be > 0", "pollPeriod", *pollPeriod)
+		os.Exit(1)
+	}
+	if *pollTimeout <= 0 {
+		slog.Error("invalid pollTimeout; must be > 0", "pollTimeout", *pollTimeout)
+		os.Exit(1)
+	}
+
 	// Ensure the limit on open file descriptors for this process is twice the number of pollers.  I'll probably need
 	// to adjust this further as I get a better understanding of how many network connections are used.
 	limit := uint64(2 * *numPollers)
@@ -50,19 +67,16 @@ func main() {
 		slog.Error("error setting process file descriptor limit", "limit", limit, "err", err)
 	}
 
-	monitorsByUrl := make(map[string]*util.Monitor)
-
-	if len(*monitorsPath) > 0 {
-		data, err := util.Load(*monitorsPath)
-		if err != nil {
-			slog.Error("error loading monitor URLs", "path", *monitorsPath, "err", err)
-			os.Exit(1)
-		}
-		slog.Info("loaded monitors", "count", len(data.Monitors), "path", *monitorsPath)
-		for i := range data.Monitors {
-			m := data.Monitors[i]
-			monitorsByUrl[m.TargetUrl] = &m
-		}
+	data, err := util.Load(*monitorsPath)
+	if err != nil {
+		slog.Error("error loading monitor URLs", "path", *monitorsPath, "err", err)
+		os.Exit(1)
+	}
+	slog.Info("loaded monitors", "count", len(data.Monitors), "path", *monitorsPath)
+	monitorsByUrl := make(map[string]*util.Monitor, len(data.Monitors))
+	for i := range data.Monitors {
+		m := data.Monitors[i]
+		monitorsByUrl[m.TargetUrl] = &m
 	}
 
 	pending := make(chan *util.Monitor)
